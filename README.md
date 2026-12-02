@@ -57,3 +57,7 @@ Publica los archivos del proyecto, `README.md`, `requirements.txt` y `.gitignore
 ## Pruebas
 
 Ejecuta `.\.venv\Scripts\python.exe -m unittest -v test_checkin` para comprobar la demo, la calificación, la validación de archivos y la compatibilidad del historial. Las pruebas usan servicios simulados y un directorio de datos aislado.
+
+## Licencia
+
+CheckIN se distribuye bajo la [licencia MIT](LICENSE).
