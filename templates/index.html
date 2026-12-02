@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="CheckIN extrae texto y evalúa cuestionarios a partir de imágenes.">
+    <meta name="description" content="CheckIN ayuda a docentes a calificar ejercicios y exámenes a partir de fotos.">
     <title>CheckIN · Evaluación de cuestionarios</title>
     <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='estilo.css') }}">
@@ -25,8 +25,11 @@
         <p class="notice">Modo demostración. Cada imagen recibe un resultado de ejemplo sin consultar servicios externos.</p>
         {% endif %}
         <section id="workspace" aria-labelledby="workspace-title">
-            <h1 id="workspace-title">Evalúa un cuestionario</h1>
-            <p class="intro">Sube una imagen JPG o PNG o captura una hoja con tu cámara.</p>
+            <h1 id="workspace-title">Califica ejercicios y exámenes más rápido</h1>
+            <p class="intro">
+                CheckIN ayuda a docentes a corregir trabajos escritos a partir de fotos.
+                Extrae las respuestas y propone una calificación con una explicación por pregunta.
+            </p>
             <div class="workspace-grid">
                 <section class="panel controls" aria-labelledby="source-title">
                     <h2 id="source-title">Origen de la imagen</h2>
@@ -35,7 +38,7 @@
                         <button id="physical" type="button" aria-pressed="false">Cámara</button>
                     </div>
                     <div id="file-panel">
-                        <label for="files">Selecciona una o varias imágenes</label>
+                        <label for="files">Selecciona una o varias imágenes JPG o PNG</label>
                         <input id="files" type="file" accept="image/jpeg,image/png" multiple>
                         <p id="file-name" class="muted"></p>
                     </div>
