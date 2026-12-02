@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="es" data-modo="dark">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="CheckIN extrae texto y evalúa cuestionarios a partir de imágenes.">
+    <title>CheckIN · Evaluación de cuestionarios</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='estilo.css') }}">
+    <script type="module" src="{{ url_for('static', filename='js/main.js') }}"></script>
+</head>
+<body>
+    <header class="topbar">
+        <div class="topbar-content">
+            <a href="/" class="brand">Check<span>IN</span></a>
+            <nav aria-label="Navegación principal">
+                <button id="open-workspace" type="button" aria-current="page">Evaluar</button>
+                <button id="open-history" type="button">Resultados</button>
+            </nav>
+            <button id="theme" type="button">Modo claro</button>
+        </div>
+    </header>
+    <main>
+        {% if demo_mode %}
+        <p class="notice">Modo demostración. Cada imagen recibe un resultado de ejemplo sin consultar servicios externos.</p>
+        {% endif %}
+        <section id="workspace" aria-labelledby="workspace-title">
+            <h1 id="workspace-title">Evalúa un cuestionario</h1>
+            <p class="intro">Sube una imagen JPG o PNG o captura una hoja con tu cámara.</p>
+            <div class="workspace-grid">
+                <section class="panel controls" aria-labelledby="source-title">
+                    <h2 id="source-title">Origen de la imagen</h2>
+                    <div class="actions">
+                        <button id="digital" type="button" aria-pressed="true">Archivos</button>
+                        <button id="physical" type="button" aria-pressed="false">Cámara</button>
+                    </div>
+                    <div id="file-panel">
+                        <label for="files">Selecciona una o varias imágenes</label>
+                        <input id="files" type="file" accept="image/jpeg,image/png" multiple>
+                        <p id="file-name" class="muted"></p>
+                    </div>
+                    <div id="camera-panel" hidden>
+                        <button id="capture" type="button" disabled>Capturar hoja</button>
+                        <p class="muted">Usa la cámara para capturar una hoja a la vez.</p>
+                    </div>
+                </section>
+                <section class="panel" aria-labelledby="preview-title">
+                    <h2 id="preview-title">Vista previa</h2>
+                    <div class="preview">
+                        <p id="empty-preview" class="muted">Aquí aparecerá la imagen seleccionada.</p>
+                        <img id="preview" alt="Imagen del cuestionario" hidden>
+                        <video id="camera" autoplay muted playsinline hidden></video>
+                    </div>
+                    <div class="actions preview-actions">
+                        <button id="previous" type="button" hidden>Anterior</button>
+                        <button id="next" type="button" hidden>Siguiente</button>
+                        <button id="verify" class="primary" type="button" disabled>Verificar</button>
+                    </div>
+                    <p id="status" role="status"></p>
+                    <button id="view-result" type="button" hidden>Ver resultados</button>
+                </section>
+            </div>
+        </section>
+        <section id="history" aria-labelledby="history-title" hidden>
+            <div class="history-heading">
+                <h1 id="history-title">Resultados</h1>
+                <a id="history-export" class="export-button" href="{{ url_for('checkin.export_history') }}" hidden>
+                    Descargar respuestas en Excel
+                </a>
+            </div>
+            <p id="history-status" role="status"></p>
+            <section id="time-savings" class="panel savings-panel" aria-labelledby="savings-title"
+                     data-mode="{{ 'demo' if demo_mode else 'live' }}" hidden>
+                <div class="savings-heading">
+                    <h2 id="savings-title">Ahorro de tiempo estimado</h2>
+                    <p id="savings-context" class="muted"></p>
+                </div>
+                <div id="savings-calculator" hidden>
+                    <label for="manual-seconds">Tu tiempo de corrección manual por pregunta</label>
+                    <div class="savings-input">
+                        <input id="manual-seconds" type="number" min="1" step="any" value="60" aria-describedby="manual-unit">
+                        <span id="manual-unit">segundos</span>
+                    </div>
+                    <p id="savings-error" role="status" hidden>Introduce un tiempo de al menos 1 segundo por pregunta.</p>
+                    <dl id="savings-metrics" class="savings-metrics">
+                        <div>
+                            <dt>Corrección manual estimada</dt>
+                            <dd id="savings-manual"></dd>
+                        </div>
+                        <div>
+                            <dt id="savings-processing-label"></dt>
+                            <dd id="savings-processing"></dd>
+                        </div>
+                        <div class="savings-difference">
+                            <dt>Diferencia estimada</dt>
+                            <dd><output id="savings-net" for="manual-seconds"></output></dd>
+                        </div>
+                    </dl>
+                    <p id="savings-formula" class="muted">Ahorro = preguntas × segundos por pregunta − tiempo de procesamiento</p>
+                </div>
+            </section>
+            <div id="history-entries"></div>
+        </section>
+    </main>
+</body>
+</html>

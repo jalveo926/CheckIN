@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+.venv/
+/.archive/
+.env
+.env.*
+credential.json
+historial/
+instance/
+contador.txt
+server_img/
+imgSources/
+*.exe
+/checkin-respuestas*.xlsx
+/~$*.xlsx

@@ -1,0 +1,99 @@
+from io import BytesIO
+from time import perf_counter
+
+from flask import Blueprint, abort, current_app, jsonify, render_template, request, send_file, url_for
+from PIL import Image, ImageOps, UnidentifiedImageError
+
+from .evaluation import Evaluation, InvalidVerdict, NoQuestions, QuestionResult, evaluate
+from .legacy import DEMO_INTRO
+from .providers import ConfigurationError, ProviderError
+
+bp = Blueprint("checkin", __name__)
+DEMO = Evaluation(
+    (QuestionResult(
+        1,
+        "¿Cuántas horas tiene un día?",
+        "Un día tiene 24 horas.",
+        "Un día tiene 24 horas.",
+        True,
+        "La respuesta indica la duración en horas.",
+    ),),
+    intro=DEMO_INTRO,
+)
+
+
+@bp.get("/")
+def index():
+    return render_template("index.html", demo_mode=current_app.config["DEMO_MODE"])
+
+
+@bp.post("/api/send-img")
+def submit_image():
+    upload = request.files.get("image")
+    if not upload:
+        return jsonify(error="Selecciona o captura una imagen."), 400
+
+    try:
+        with Image.open(upload.stream) as source:
+            if source.format not in {"JPEG", "PNG"} or source.width * source.height > 24_000_000:
+                return jsonify(error="Usa una imagen JPG o PNG de hasta 24 megapíxeles."), 400
+            output = BytesIO()
+            ImageOps.exif_transpose(source).convert("RGB").save(output, "JPEG", quality=92)
+            image = output.getvalue()
+    except (UnidentifiedImageError, OSError, Image.DecompressionBombError, ValueError):
+        return jsonify(error="No se pudo leer la imagen."), 400
+
+    services = current_app.extensions
+    demo = current_app.config["DEMO_MODE"]
+    processing_seconds = None
+    try:
+        if demo:
+            evaluation = DEMO
+        else:
+            started = perf_counter()
+            evaluation = evaluate(services["ocr"].extract(image), services["generator"])
+            processing_seconds = perf_counter() - started
+        services["history"].save(image, evaluation, demo=demo, processing_seconds=processing_seconds)
+    except NoQuestions as error:
+        return jsonify(error=str(error)), 422
+    except ConfigurationError as error:
+        return jsonify(error=str(error)), 503
+    except (InvalidVerdict, ProviderError) as error:
+        return jsonify(error=str(error)), 502
+    return jsonify(message=evaluation.report, grade=evaluation.grade)
+
+
+@bp.get("/api/get-historial-files")
+@bp.get("/api/get-historial-and-image-files")
+def list_history():
+    history = current_app.extensions["history"]
+    return jsonify(files=[
+        {
+            **report,
+            "image_url": url_for(".history_image", identifier=report["id"])
+            if history.image(report["id"]) else None,
+        }
+        for report in history.entries()
+    ])
+
+
+@bp.get("/api/history/export.xlsx")
+def export_history():
+    from .excel import build_workbook
+
+    response = send_file(
+        build_workbook(current_app.extensions["history"].entries()),
+        mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        as_attachment=True,
+        download_name="checkin-respuestas.xlsx",
+    )
+    response.cache_control.no_store = True
+    return response
+
+
+@bp.get("/api/history/images/<identifier>")
+def history_image(identifier):
+    image = current_app.extensions["history"].image(identifier)
+    if image is None:
+        abort(404)
+    return send_file(image, mimetype="image/jpeg")
