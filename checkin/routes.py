@@ -134,6 +134,18 @@ def clear_history():
     return jsonify(deleted=deleted)
 
 
+@bp.delete("/api/history/<identifier>")
+def delete_report(identifier):
+    try:
+        deleted = current_app.extensions["history"].delete(identifier)
+    except OSError:
+        current_app.logger.exception("No se pudo eliminar el informe guardado")
+        return jsonify(error="No se pudo eliminar por completo este informe. Vuelve a intentarlo."), 500
+    if deleted is None:
+        return jsonify(error="No se encontró el informe en el historial."), 404
+    return jsonify(deleted=deleted)
+
+
 @bp.get("/api/get-historial-files")
 @bp.get("/api/get-historial-and-image-files")
 def list_history():

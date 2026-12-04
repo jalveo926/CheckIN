@@ -60,6 +60,26 @@ def _file_metadata(path):
     return metadata if S_ISREG(metadata.st_mode) and not _is_reparse_point(metadata) else None
 
 
+def _deletion_directory(path):
+    metadata = path.lstat()
+    if not S_ISDIR(metadata.st_mode) or _is_reparse_point(metadata):
+        raise OSError("El directorio del historial debe ser una carpeta real.")
+    directory = path.resolve(strict=True)
+    if not samestat(metadata, directory.stat()):
+        raise OSError("Cambió la ubicación del directorio del historial.")
+    return directory
+
+
+def _remove_history_file(path):
+    try:
+        if _file_metadata(path) is None:
+            return False
+        path.unlink()
+    except FileNotFoundError:
+        return False
+    return True
+
+
 def _write_report(path, report, *, original_times=None):
     temporary = None
     try:
@@ -201,32 +221,47 @@ class History:
             snapshot = self._listed_reports()
         yield from snapshot
 
+    def delete(self, identifier):
+        if not IMAGE_ID.fullmatch(identifier):
+            return None
+        with self._lock:
+            try:
+                directory = _deletion_directory(self.directory)
+            except FileNotFoundError:
+                return None
+
+            reports = []
+            for extension in ("txt", "json"):
+                path = directory / f"historial_{identifier}.{extension}"
+                try:
+                    if _file_metadata(path) is not None:
+                        reports.append(path)
+                except FileNotFoundError:
+                    continue
+            if not reports:
+                return None
+
+            # Keep the report available for retry if an image cannot be removed.
+            images = [directory / f"imageresult{identifier}.{extension}" for extension in ("jpg", "jpeg")]
+            deleted = 0
+            for path in (*images, *reports):
+                deleted += _remove_history_file(path)
+            return deleted
+
     def clear(self):
         deleted = failed = 0
         with self._lock:
             try:
-                metadata = self.directory.lstat()
-                if not S_ISDIR(metadata.st_mode) or _is_reparse_point(metadata):
-                    raise OSError("El directorio del historial debe ser una carpeta real.")
-                directory = self.directory.resolve(strict=True)
-                if not samestat(metadata, directory.stat()):
-                    raise OSError("Cambió la ubicación del directorio del historial.")
-                paths = list(directory.iterdir())
+                paths = list(_deletion_directory(self.directory).iterdir())
             except FileNotFoundError:
                 return deleted, failed
             for path in paths:
                 if not (REPORT_FILE.fullmatch(path.name) or IMAGE_FILE.fullmatch(path.name)):
                     continue
                 try:
-                    if _file_metadata(path) is None:
-                        continue
-                    path.unlink()
-                except FileNotFoundError:
-                    continue
+                    deleted += _remove_history_file(path)
                 except OSError:
                     failed += 1
-                else:
-                    deleted += 1
         return deleted, failed
 
     def image(self, identifier):

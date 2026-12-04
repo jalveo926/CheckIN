@@ -260,19 +260,19 @@ button:disabled { opacity: .55; cursor: default; }
 
 .export-button:hover { background: var(--accent); color: var(--on-accent); }
 
-.history-clear {
+.history-clear, .result-delete {
     --clear-text: #ffb9b0;
     --clear-hover: #472e31;
     border-color: var(--clear-text);
     color: var(--clear-text);
 }
 
-:root[data-modo="light"] .history-clear {
+:root[data-modo="light"] :is(.history-clear, .result-delete) {
     --clear-text: #852b25;
     --clear-hover: #f9e2de;
 }
 
-.history-clear:hover:enabled { border-color: var(--clear-text); background: var(--clear-hover); }
+:is(.history-clear, .result-delete):hover:enabled { border-color: var(--clear-text); background: var(--clear-hover); }
 .savings-panel { margin-top: 1.5rem; border-top: 3px solid var(--accent); }
 .savings-heading h2 { margin: 0; font-size: 1.25rem; }
 .savings-heading p { margin: .3rem 0 0; }
@@ -345,6 +345,9 @@ button:disabled { opacity: .55; cursor: default; }
     border-bottom: 1px solid var(--border);
     background: linear-gradient(115deg, var(--result-hero), var(--surface) 86%);
 }
+
+.result-header-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; }
+.result-delete { font-size: .85rem; }
 
 .result-date, .result-intro {
     color: var(--muted);
@@ -543,7 +546,6 @@ button:disabled { opacity: .55; cursor: default; }
 .result-review-status:empty { margin: 0; }
 .result-review-status.is-error { color: var(--incorrect-text); }
 
-.entry > h2 { margin: 1rem 1rem 0; }
 .result-raw { margin: 0; font: inherit; }
 
 @media (max-width: 44rem) {

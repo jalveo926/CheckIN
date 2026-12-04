@@ -324,6 +324,51 @@ class CheckINTest(TestCase):
         self.assertEqual(client.get("/api/history/images/17").status_code, 404)
         self.assertEqual(client.delete("/api/history").json["deleted"], 0)
 
+    def test_delete_one_report_removes_its_versions_and_images_only(self):
+        target = {
+            "timestamp": "2026-12-03T08:00:00", "text": "Informe actualizado", "intro": "",
+            "grade": {"value": 3, "maximum": 5}, "questions": [], "demo": False, "processing_seconds": None,
+        }
+        (self.history / "historial_17.json").write_text(json.dumps(target), encoding="utf-8")
+        (self.history / "historial_17.txt").write_text("Informe original", encoding="utf-8")
+        for extension in ("jpg", "jpeg"):
+            (self.history / f"imageresult17.{extension}").write_bytes(b"imagen elegida")
+        (self.history / "historial_170.txt").write_text("Otro informe", encoding="utf-8")
+        (self.history / "imageresult170.jpg").write_bytes(b"imagen de otro informe")
+        (self.history / "imageresult24.jpg").write_bytes(b"imagen sin informe")
+        (self.history / "foto-original.jpg").write_bytes(b"imagen ajena al historial")
+
+        client = self.app().test_client()
+        self.assertEqual(client.delete("/api/history/17.json").status_code, 404)
+        self.assertEqual(client.delete("/api/history/24").status_code, 404)
+        result = client.delete("/api/history/17")
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(result.json["deleted"], 4)
+        self.assertEqual({path.name for path in self.history.iterdir()}, {
+            "historial_170.txt", "imageresult170.jpg", "imageresult24.jpg", "foto-original.jpg",
+        })
+        reports = client.get("/api/get-historial-files").json["files"]
+        self.assertEqual([report["id"] for report in reports], ["170"])
+        self.assertEqual(client.get("/api/history/images/17").status_code, 404)
+        self.assertEqual(client.delete("/api/history/17").status_code, 404)
+        with client.get(reports[0]["image_url"]) as image:
+            self.assertEqual(image.data, b"imagen de otro informe")
+
+    def test_delete_preserves_report_for_retry_if_its_image_is_locked(self):
+        report = self.history / "historial_17.txt"
+        report.write_text("Informe de prueba", encoding="utf-8")
+        image = self.history / "imageresult17.jpg"
+        image.write_bytes(b"imagen guardada")
+        app = self.app()
+        client = app.test_client()
+
+        with patch.object(Path, "unlink", side_effect=PermissionError), self.assertLogs(app.logger, level="ERROR"):
+            result = client.delete("/api/history/17")
+        self.assertEqual(result.status_code, 500)
+        self.assertTrue(report.is_file())
+        self.assertTrue(image.is_file())
+        self.assertEqual(client.delete("/api/history/17").json["deleted"], 2)
+
     def test_missing_verdict_does_not_save_an_incomplete_grade(self):
         app = self.app()
         app.extensions["ocr"] = Mock()

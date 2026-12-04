@@ -21,6 +21,10 @@ export function clearHistory() {
     return requestJSON("/api/history", { method: "DELETE" });
 }
 
+export function deleteReport(reportId) {
+    return requestJSON(`/api/history/${encodeURIComponent(reportId)}`, { method: "DELETE" });
+}
+
 export function gradeQuestion(reportId, number, points) {
     return requestJSON(`/api/history/${encodeURIComponent(reportId)}/questions/${number}`, {
         method: "PATCH",

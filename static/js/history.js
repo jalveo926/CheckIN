@@ -1,4 +1,4 @@
-import { clearHistory, gradeQuestion, loadHistory, regenerateReference } from "./api.js";
+import { clearHistory, deleteReport, gradeQuestion, loadHistory, regenerateReference } from "./api.js";
 import { createSavingsPanel } from "./savings.js";
 
 const exportLink = document.getElementById("history-export");
@@ -63,7 +63,7 @@ function sourceImage(url) {
     return link;
 }
 
-function resultHeader(report) {
+function resultHeader(report, onDelete) {
     const header = element("header", "result-header");
     const info = element("div", "result-overview");
     if (report.timestamp) {
@@ -73,25 +73,30 @@ function resultHeader(report) {
         time.dateTime = report.timestamp;
         info.append(time);
     }
-    const total = report.questions.length;
+    const total = report.questions?.length ?? 0;
     const countsByVerdict = { correct: 0, incorrect: 0, partial: 0, pending: 0 };
-    for (const question of report.questions) countsByVerdict[verdictFor(question)]++;
+    for (const question of report.questions ?? []) countsByVerdict[verdictFor(question)]++;
     const { correct, incorrect, partial, pending } = countsByVerdict;
     const title = total === 1 ? "1 pregunta" : `${total} preguntas`;
-    info.append(element("h2", "result-title",
-        `${title} ${pending ? "en el cuestionario" : total === 1 ? "evaluada" : "evaluadas"}`));
-    if (report.intro) info.append(element("p", "result-intro", report.intro));
-    const counts = element("div", "result-counts");
-    counts.append(
-        element("span", "result-badge is-correct", `${correct} ${correct === 1 ? "correcta" : "correctas"}`),
-        element("span", "result-badge is-incorrect",
-            `${incorrect} ${incorrect === 1 ? "incorrecta" : "incorrectas"}`),
-    );
-    if (partial) counts.append(element("span", "result-badge is-partial", `${partial} ${partial === 1 ? "parcial" : "parciales"}`));
-    if (pending) counts.append(element("span", "result-badge is-pending", `${pending} por revisar`));
-    info.append(counts);
+    if (total) {
+        info.append(element("h2", "result-title",
+            `${title} ${pending ? "en el cuestionario" : total === 1 ? "evaluada" : "evaluadas"}`));
+        if (report.intro) info.append(element("p", "result-intro", report.intro));
+        const counts = element("div", "result-counts");
+        counts.append(
+            element("span", "result-badge is-correct", `${correct} ${correct === 1 ? "correcta" : "correctas"}`),
+            element("span", "result-badge is-incorrect",
+                `${incorrect} ${incorrect === 1 ? "incorrecta" : "incorrectas"}`),
+        );
+        if (partial) counts.append(element("span", "result-badge is-partial", `${partial} ${partial === 1 ? "parcial" : "parciales"}`));
+        if (pending) counts.append(element("span", "result-badge is-pending", `${pending} por revisar`));
+        info.append(counts);
+    } else {
+        info.append(element("h2", "result-title", "Informe de evaluación"));
+    }
     header.append(info);
-    if (report.grade) {
+    const actions = element("div", "result-header-actions");
+    if (total && report.grade) {
         const score = element("div", "result-score");
         const value = element("div", "result-score-value");
         value.append(
@@ -99,8 +104,13 @@ function resultHeader(report) {
             element("span", null, `/ ${scoreFormat.format(report.grade.maximum)}`),
         );
         score.append(element("span", "result-score-label", pending ? "Calificación provisional" : "Calificación"), value);
-        header.append(score);
+        actions.append(score);
     }
+    const remove = element("button", "result-delete", "Eliminar informe");
+    remove.type = "button";
+    remove.addEventListener("click", () => onDelete(report.id));
+    actions.append(remove);
+    header.append(actions);
     return header;
 }
 
@@ -266,8 +276,9 @@ function questionCard(question, expanded, report, onReview) {
     return card;
 }
 
-function renderEntry(file, onReview) {
+function renderEntry(file, onReview, onDelete) {
     const entry = element("article", "panel entry");
+    entry.append(resultHeader(file, onDelete));
     const body = element("div", "result-body");
     if (file.image_url) {
         body.classList.add("with-image");
@@ -275,12 +286,11 @@ function renderEntry(file, onReview) {
     }
 
     if (file.questions?.length) {
-        entry.append(resultHeader(file));
         const questions = element("div", "result-questions");
         const firstExpanded = Math.max(0, file.questions.findIndex(question => verdictFor(question) === "pending"));
         const updateGrade = grade => {
             file.grade = grade;
-            entry.firstElementChild.replaceWith(resultHeader(file));
+            entry.firstElementChild.replaceWith(resultHeader(file, onDelete));
             onReview(file.id, grade.value, file.questions.filter(question => verdictFor(question) === "pending").length);
         };
         file.questions.forEach((question, index) => {
@@ -288,19 +298,18 @@ function renderEntry(file, onReview) {
         });
         body.append(questions);
     } else {
-        entry.append(element("h2", null, "Informe de evaluación"));
         body.append(element("pre", "result-raw", file.text));
     }
     entry.append(body);
     return entry;
 }
 
-export async function clearSavedHistory() {
+export async function removeSavedHistory(reportId) {
     await Promise.allSettled(pendingChanges.values());
-    return clearHistory();
+    return reportId ? deleteReport(reportId) : clearHistory();
 }
 
-export async function renderHistory(entries, status, signal, selectedId, onReview = () => {}, message = "") {
+export async function renderHistory(entries, status, signal, selectedId, onReview, onDelete, message = "") {
     entries.replaceChildren();
     updateSavings?.([]);
     if (exportLink) exportLink.hidden = true;
@@ -311,7 +320,7 @@ export async function renderHistory(entries, status, signal, selectedId, onRevie
         const { files } = await loadHistory();
         if (signal.aborted) return;
         status.textContent = message || (files.length ? "" : "Todavía no hay evaluaciones.");
-        const cards = files.map(file => renderEntry(file, onReview));
+        const cards = files.map(file => renderEntry(file, onReview, onDelete));
         entries.append(...cards);
         const structuredFiles = files.filter(file => Array.isArray(file.questions));
         updateSavings?.(structuredFiles);

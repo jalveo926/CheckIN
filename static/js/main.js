@@ -1,6 +1,6 @@
 import { submitImage } from "./api.js";
 import { captureFrame, openCamera, stopCamera } from "./camera.js";
-import { clearSavedHistory, renderHistory } from "./history.js";
+import { removeSavedHistory, renderHistory } from "./history.js";
 
 const byId = id => document.getElementById(id);
 const workspace = byId("workspace");
@@ -35,7 +35,7 @@ let previewURL;
 let stream;
 let cameraRequest = 0;
 let historyRequest;
-let clearingHistory = false;
+let removingHistory = false;
 let resultId;
 let mode = "digital";
 let unsavedCapture = false;
@@ -79,7 +79,7 @@ function showImage(nextImage) {
     preview.hidden = !image;
     video.hidden = Boolean(image) || !stream;
     byId("empty-preview").hidden = !preview.hidden || !video.hidden;
-    verify.disabled = !image || busy || clearingHistory;
+    verify.disabled = !image || busy || removingHistory;
 }
 
 function showFile() {
@@ -176,7 +176,7 @@ capture.addEventListener("click", async () => {
 });
 
 verify.addEventListener("click", async () => {
-    if (!image || busy || clearingHistory) return;
+    if (!image || busy || removingHistory) return;
     busy = true;
     const controls = [verify, digital, physical, files, capture, previous, next, byId("open-history")];
     const previousStates = controls.map(control => control.disabled);
@@ -209,7 +209,7 @@ verify.addEventListener("click", async () => {
 });
 
 function showWorkspace() {
-    if (!clearingHistory) historyRequest?.abort();
+    if (!removingHistory) historyRequest?.abort();
     workspace.hidden = false;
     history.hidden = true;
     byId("open-workspace").setAttribute("aria-current", "page");
@@ -227,7 +227,7 @@ function showHistory(selectedId = null) {
     history.hidden = false;
     byId("open-history").setAttribute("aria-current", "page");
     byId("open-workspace").removeAttribute("aria-current");
-    if (!clearingHistory) refreshHistory(selectedId);
+    if (!removingHistory) refreshHistory(selectedId);
 }
 
 function refreshHistory(selectedId, message) {
@@ -236,44 +236,51 @@ function refreshHistory(selectedId, message) {
     return renderHistory(historyEntries, historyStatus, historyRequest.signal, selectedId,
         (id, grade, pendingCount) => {
             if (id === resultId) showSavedEvaluation(grade, pendingCount);
-        }, message);
+        }, removeHistory, message);
 }
 
-clearHistoryButton.addEventListener("click", async () => {
-    if (busy || clearingHistory || history.hidden) return;
-    if (!window.confirm("¿Eliminar todos los informes, calificaciones e imágenes guardados en el historial local? Esta acción es permanente.")) return;
+async function removeHistory(reportId) {
+    if (busy || removingHistory || history.hidden) return;
+    const confirmation = reportId
+        ? "¿Eliminar este informe y su imagen guardada? Esta acción es permanente."
+        : "¿Eliminar todos los informes, calificaciones e imágenes guardados en el historial local? Esta acción es permanente.";
+    if (!window.confirm(confirmation)) return;
 
-    clearingHistory = true;
+    removingHistory = true;
     clearHistoryButton.disabled = true;
     historyEntries.inert = true;
     verify.disabled = true;
     historyRequest?.abort();
-    historyStatus.textContent = "Limpiando el historial local…";
+    historyStatus.textContent = reportId ? "Eliminando el informe…" : "Limpiando el historial local…";
 
-    let cleared = false;
+    let removed = false;
     let message;
     try {
-        const { deleted } = await clearSavedHistory();
-        cleared = true;
-        message = deleted ? "Se limpió el historial local." : "El historial local está vacío.";
+        const { deleted } = await removeSavedHistory(reportId);
+        removed = true;
+        message = reportId ? "Se eliminó el informe."
+            : deleted ? "Se limpió el historial local." : "El historial local está vacío.";
     } catch (error) {
         message = error.message;
     }
     try {
         const remaining = await refreshHistory(null, message);
-        if (resultId && (cleared || (remaining && !remaining.some(report => report.id === resultId)))) {
+        const removedCurrent = removed && (!reportId || resultId === reportId);
+        if (resultId && (removedCurrent || (remaining && !remaining.some(report => report.id === resultId)))) {
             resultId = null;
             evaluationCard.hidden = true;
             viewResult.hidden = true;
         }
+        if (reportId && !history.hidden && document.activeElement === document.body) historyStatus.focus();
     } finally {
-        clearingHistory = false;
+        removingHistory = false;
         clearHistoryButton.disabled = false;
         historyEntries.inert = false;
         verify.disabled = !image || busy;
     }
-});
+}
 
+clearHistoryButton.addEventListener("click", () => removeHistory());
 byId("open-workspace").addEventListener("click", showWorkspace);
 byId("open-history").addEventListener("click", () => showHistory());
 viewResult.addEventListener("click", () => showHistory(resultId));

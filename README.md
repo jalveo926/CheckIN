@@ -36,6 +36,7 @@ Azure Vision Read 3.2 recibe la imagen para reconocer texto impreso o manuscrito
 
 - Cada pregunta por revisar aporta 0.5 de 1 punto a la nota provisional. Abre la pregunta en **Resultados** y guarda 0, 0.5 o 1 para actualizar la calificación.
 - **Regenerar referencia** usa el enunciado guardado de una pregunta en una evaluación real y conserva la nota y las calificaciones manuales.
+- **Eliminar informe** borra un informe y su imagen guardada tras la confirmación.
 - **Limpiar historial local** elimina los informes y sus imágenes guardadas tras la confirmación.
 - **Ahorro estimado** = preguntas evaluadas × tiempo manual supuesto por pregunta − tiempo de procesamiento. El valor inicial de 60 segundos por pregunta es editable. El porcentaje expresa la diferencia con respecto al total manual estimado.
 - En una evaluación real se mide el tiempo del OCR y la IA desde el servidor. El cálculo incluye las evaluaciones con nota y tiempo registrado. El escenario demo usa 15 segundos de procesamiento por pregunta como supuesto ilustrativo.
