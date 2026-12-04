@@ -30,10 +30,11 @@ $env:OPENAI_API_KEY = "tu-clave-de-openai"
 .\.venv\Scripts\python.exe textExtract.py
 ```
 
-Azure Vision Read 3.2 recibe la imagen para reconocer texto impreso o manuscrito. OpenAI Responses recibe la transcripción y genera la referencia y el veredicto de cada pregunta en una misma evaluación. Para datos que cambian, como rankings o precios, se busca información pública según la fecha de la pregunta o la fecha de evaluación. Las fuentes aparecen junto a la referencia. Si alguna pregunta queda por revisar, el informe se guarda con la nota pendiente.
+Azure Vision Read 3.2 recibe la imagen para reconocer texto impreso o manuscrito. OpenAI Responses recibe la transcripción y genera una respuesta de referencia breve y un veredicto por pregunta. Para datos que cambian, como precios o cargos vigentes, se busca información pública según la fecha de la pregunta o la fecha de evaluación. Las fuentes disponibles aparecen junto a la referencia.
 
 ## Resultados y exportación
 
+- Cada pregunta por revisar aporta 0.5 de 1 punto a la nota provisional. Abre la pregunta en **Resultados** y guarda 0, 0.5 o 1 para actualizar la calificación.
 - **Ahorro estimado** = preguntas evaluadas × tiempo manual supuesto por pregunta − tiempo de procesamiento. El valor inicial de 60 segundos por pregunta es editable. El porcentaje expresa la diferencia con respecto al total manual estimado.
 - En una evaluación real se mide el tiempo del OCR y la IA desde el servidor. El cálculo incluye las evaluaciones con nota y tiempo registrado. El escenario demo usa 15 segundos de procesamiento por pregunta como supuesto ilustrativo.
 - **Descargar respuestas en Excel** genera un archivo `.xlsx` con una fila por pregunta, incluyendo ambas respuestas, el veredicto, la explicación y la calificación cuando está disponible. Los informes de formato libre se incluyen en otra hoja.

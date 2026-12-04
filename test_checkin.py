@@ -127,16 +127,23 @@ class CheckINTest(TestCase):
         self.assertEqual(report["questions"][0]["sources"], [source])
         self.assertIn("India", report["questions"][0]["reference"])
 
-    def test_unverified_answer_is_saved_for_review_without_a_grade(self):
+    def test_missing_sources_do_not_override_verdicts_or_concrete_references(self):
         app = self.app()
         app.extensions["ocr"] = Mock()
         app.extensions["ocr"].extract.return_value = "Cuestionario"
         app.extensions["generator"] = Mock(side_effect=[
             {"questions": [
+                {"question": "¿Cuál es el océano más pequeño?", "submitted": "Es el Océano Ártico.", "lookup": "océano más pequeño"},
+                {"question": "¿Quién escribió El principito?", "submitted": "Un autor francés", "lookup": ""},
                 {"question": "¿Cuál es el metal más caro por onza?", "submitted": "Oro", "lookup": "precio metales"},
             ]},
             {"questions": [
-                {"number": 1, "reference": "Rodio", "correct": False, "explanation": "Es otro metal.",
+                {"number": 1, "reference": "Océano Ártico", "correct": True,
+                 "explanation": "La respuesta identifica el océano Ártico.", "source_urls": []},
+                {"number": 2, "reference": "Antoine de Saint-Exupéry", "correct": False,
+                 "explanation": "La respuesta no identifica al autor por nombre.", "source_urls": []},
+                {"number": 3, "reference": "Rodio (entre metales preciosos comercializados)", "correct": None,
+                 "explanation": "El resultado depende del mercado y la fecha de cotización.",
                  "source_urls": ["https://example.com/fuente-sin-verificar"]},
             ]},
         ])
@@ -144,12 +151,86 @@ class CheckINTest(TestCase):
         client = app.test_client()
         result = client.post("/api/send-img", data=upload())
         self.assertEqual(result.status_code, 200)
-        self.assertIsNone(result.json["grade"])
+        self.assertEqual(result.json["grade"], 3)
+        self.assertEqual(result.json["pending_count"], 1)
+        self.assertIn("0.5 puntos provisionales", result.json["message"])
         report = client.get("/api/get-historial-files").json["files"][0]
-        self.assertIsNone(report["questions"][0]["correct"])
-        self.assertNotIn("Rodio", report["text"])
+        self.assertEqual([item["correct"] for item in report["questions"]], [True, False, None])
+        self.assertEqual(report["questions"][2]["reference"], "Rodio (entre metales preciosos comercializados)")
+        self.assertEqual(report["questions"][2]["sources"], [])
         with ZipFile(BytesIO(client.get("/api/history/export.xlsx").data)) as export:
             self.assertIn("Por revisar", export.read("xl/sharedStrings.xml").decode("utf-8"))
+
+        endpoint = f"/api/history/{report['id']}/questions"
+        self.assertEqual(client.patch(f"{endpoint}/1", json={"points": 1}).status_code, 409)
+        self.assertEqual(client.patch(f"{endpoint}/4", json={"points": 0}).status_code, 404)
+        for invalid in (True, "0.5", -1, 0.75, None):
+            with self.subTest(invalid=invalid):
+                self.assertEqual(client.patch(f"{endpoint}/3", json={"points": invalid}).status_code, 400)
+        partial = client.patch(f"{endpoint}/3", json={"points": 0.5})
+        self.assertEqual(partial.status_code, 200)
+        self.assertEqual(partial.json["question"]["manual_points"], 0.5)
+        self.assertEqual(partial.json["grade"], {"value": 3, "maximum": 5})
+        graded = client.patch(f"{endpoint}/3", json={"points": 1})
+        self.assertEqual(graded.status_code, 200)
+        self.assertEqual(graded.json["grade"]["value"], 3.67)
+        reloaded = self.app().test_client().get("/api/get-historial-files").json["files"][0]
+        self.assertEqual(reloaded["questions"][2]["manual_points"], 1)
+        self.assertIsNone(reloaded["questions"][2]["correct"])
+        self.assertEqual(reloaded["grade"], graded.json["grade"])
+        self.assertIn("revisión manual", reloaded["text"])
+        self.assertNotIn("provisional", reloaded["text"])
+
+    def test_placeholder_reference_is_retried_only_for_the_affected_question(self):
+        app = self.app()
+        app.extensions["ocr"] = Mock()
+        app.extensions["ocr"].extract.return_value = "Cuestionario"
+        generator = Mock(side_effect=[
+            {"questions": [
+                {"question": "¿Quién pintó la Mona Lisa?", "submitted": "Leonardo", "lookup": ""},
+                {"question": "¿Quién escribió El principito?", "submitted": "Un autor francés", "lookup": ""},
+            ]},
+            {"questions": [
+                {"number": 1, "reference": "Leonardo da Vinci", "correct": True,
+                 "explanation": "Identifica al pintor.", "source_urls": []},
+                {"number": 2, "reference": "Pendiente de verificación.", "correct": None,
+                 "explanation": "No se encontró una fuente.", "source_urls": []},
+            ]},
+            {"questions": [
+                {"number": 2, "reference": "Antoine de Saint-Exupéry", "correct": False,
+                 "explanation": "La respuesta no identifica al autor por nombre.", "source_urls": []},
+            ]},
+        ])
+        app.extensions["generator"] = generator
+        client = app.test_client()
+        result = client.post("/api/send-img", data=upload())
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(result.json["pending_count"], 0)
+        self.assertEqual(result.json["grade"], 3)
+        retry = json.loads(generator.call_args.args[1])["preguntas"]
+        self.assertEqual([item["number"] for item in retry], [2])
+        self.assertIn("Antoine de Saint-Exupéry", result.json["message"])
+        self.assertNotIn("Pendiente de verificación", result.json["message"])
+
+    def test_earlier_pending_report_gets_half_credit_and_is_editable(self):
+        path = self.history / "historial_22.json"
+        earlier = {
+            "timestamp": "2026-12-03T08:00:00", "text": "Informe pendiente", "intro": "",
+            "grade": None, "demo": False, "processing_seconds": 15,
+            "questions": [{"number": 1, "question": "¿Cuál es el criterio?", "submitted": "A",
+                           "reference": "Pendiente de verificación.", "correct": None,
+                           "explanation": "Faltan datos.", "sources": []}],
+        }
+        path.write_text(json.dumps(earlier), encoding="utf-8")
+        before = path.stat().st_mtime_ns
+        client = self.app().test_client()
+        report = client.get("/api/get-historial-files").json["files"][0]
+        self.assertEqual(report["grade"]["value"], 3)
+        self.assertEqual(json.loads(path.read_text(encoding="utf-8")), earlier)
+        result = client.patch("/api/history/22/questions/1", json={"points": 0})
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(result.json["grade"]["value"], 1)
+        self.assertEqual(path.stat().st_mtime_ns, before)
 
     def test_missing_verdict_does_not_save_an_incomplete_grade(self):
         app = self.app()

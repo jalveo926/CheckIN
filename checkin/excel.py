@@ -4,19 +4,22 @@ from textwrap import wrap
 
 from xlsxwriter import Workbook
 
+from .evaluation import question_points, verdict_label
+
 
 ANSWER_COLUMNS = (
     ("N.º", 8, "0"),
     ("Pregunta", 32, None),
     ("Respuesta del estudiante", 34, None),
     ("Respuesta de referencia (IA)", 35, None),
-    ("Resultado", 14, None),
+    ("Resultado", 21, None),
     ("Explicación", 43, None),
     ("Fecha local", 20, "dd/mm/yyyy hh:mm"),
     ("ID de evaluación", 35, None),
     ("Modo", 12, None),
     ("Calificación", 15, "0.00"),
     ("Nota máxima", 16, "0"),
+    ("Puntos", 10, "0.0"),
 )
 REPORT_COLUMNS = (
     ("ID de evaluación", 35, None),
@@ -103,6 +106,10 @@ def build_workbook(entries):
         questions = entry["questions"]
         preserve_original = not questions
         for question in questions:
+            correct, manual_points = question["correct"], question.get("manual_points")
+            result = verdict_label(correct, manual_points)
+            if manual_points is not None:
+                result = f"{result} (manual)"
             question_text, submitted, reference, explanation = (
                 question["question"],
                 question["submitted"],
@@ -120,13 +127,14 @@ def build_workbook(entries):
                 question_text,
                 submitted,
                 reference,
-                {True: "Correcta", False: "Incorrecta", None: "Por revisar"}[question["correct"]],
+                result,
                 explanation,
                 timestamp,
                 str(entry["id"]),
                 mode,
                 grade.get("value"),
                 grade.get("maximum"),
+                question_points(correct, manual_points),
             ))
         if preserve_original:
             text = entry["text"]

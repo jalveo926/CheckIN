@@ -16,3 +16,11 @@ export function submitImage(image) {
 export function loadHistory() {
     return requestJSON("/api/get-historial-and-image-files");
 }
+
+export function gradeQuestion(reportId, number, points) {
+    return requestJSON(`/api/history/${encodeURIComponent(reportId)}/questions/${number}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ points }),
+    });
+}

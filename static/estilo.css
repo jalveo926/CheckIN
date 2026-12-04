@@ -306,6 +306,8 @@ button:disabled { opacity: .55; cursor: default; }
     --correct-bg: #213c32;
     --incorrect-text: #ffb9b0;
     --incorrect-bg: #472e31;
+    --partial-text: #f2d193;
+    --partial-bg: #413624;
     padding: 0;
     overflow: clip;
 }
@@ -316,6 +318,8 @@ button:disabled { opacity: .55; cursor: default; }
     --correct-bg: #daf0e3;
     --incorrect-text: #852b25;
     --incorrect-bg: #f9e2de;
+    --partial-text: #66480e;
+    --partial-bg: #faedcf;
 }
 
 .result-header {
@@ -363,6 +367,10 @@ button:disabled { opacity: .55; cursor: default; }
 }
 
 .result-question.is-correct { --status-text: var(--correct-text); --status-bg: var(--correct-bg); }
+.result-question.is-partial, .result-badge.is-partial {
+    --status-text: var(--partial-text);
+    --status-bg: var(--partial-bg);
+}
 .result-question.is-pending, .result-badge.is-pending {
     --status-text: var(--muted);
     --status-bg: var(--surface);
@@ -484,6 +492,41 @@ button:disabled { opacity: .55; cursor: default; }
 
 .result-feedback-label { color: var(--status-text); font-weight: 700; font-size: .82rem; margin: 0; }
 .result-feedback-text { margin: .18rem 0 0; }
+
+.result-review {
+    margin-top: .85rem;
+    padding: .75rem;
+    border: 1px solid var(--border);
+    border-radius: .55rem;
+    background: var(--surface);
+}
+
+.result-review-label { display: block; margin-bottom: .4rem; font-size: .85rem; font-weight: 700; }
+.result-review-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem; }
+.result-review-select {
+    min-width: 0;
+    max-width: 100%;
+    padding: .5rem;
+    border: 1px solid var(--border);
+    border-radius: .5rem;
+    background: var(--inset);
+    color: var(--text);
+    font: inherit;
+    font-size: .88rem;
+}
+
+.result-review-submit {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: var(--on-accent);
+    font-size: .88rem;
+}
+
+.result-review-submit[aria-disabled="true"] { opacity: .65; cursor: wait; }
+.result-review-note, .result-review-status { margin: .45rem 0 0; color: var(--muted); font-size: .8rem; }
+.result-review-status:empty { margin: 0; }
+.result-review-status.is-error { color: var(--incorrect-text); }
+
 .entry > h2 { margin: 1rem 1rem 0; }
 .result-raw { margin: 0; font: inherit; }
 

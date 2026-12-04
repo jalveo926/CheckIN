@@ -54,6 +54,16 @@ function setEvaluationProgress(value) {
     progressValue.textContent = `${value} %`;
 }
 
+function showSavedEvaluation(grade, pendingCount) {
+    const message = pendingCount === 1 ? "La nota es provisional. Hay 1 pregunta por revisar."
+        : pendingCount > 1 ? `La nota es provisional. Hay ${pendingCount} preguntas por revisar.` : "";
+    showEvaluation("success", "Evaluación guardada", message);
+    if (grade !== null) {
+        evaluationGrade.textContent = grade.toFixed(2);
+        evaluationScore.hidden = false;
+    }
+}
+
 function showImage(nextImage) {
     if (previewURL) URL.revokeObjectURL(previewURL);
     image = nextImage;
@@ -178,17 +188,12 @@ verify.addEventListener("click", async () => {
         setEvaluationProgress(Math.round(94 - 86 * Math.exp(-elapsed / 8500)));
     }, 280);
     try {
-        const { id, grade } = await submitImage(image);
+        const { id, grade, pending_count: pendingCount } = await submitImage(image);
         const remaining = 450 - (performance.now() - started);
         if (remaining > 0) await new Promise(resolve => setTimeout(resolve, remaining));
         resultId = id;
         unsavedCapture = false;
-        showEvaluation("success", "Evaluación guardada",
-            grade === null ? "Hay preguntas por revisar antes de calcular la nota." : "");
-        if (grade !== null) {
-            evaluationGrade.textContent = grade.toFixed(2);
-            evaluationScore.hidden = false;
-        }
+        showSavedEvaluation(grade, pendingCount);
         setEvaluationProgress(100);
     } catch (error) {
         showEvaluation("error", "No se pudo completar la evaluación", error.message);
@@ -220,7 +225,10 @@ function showHistory(selectedId = null) {
     byId("open-workspace").removeAttribute("aria-current");
     historyRequest?.abort();
     historyRequest = new AbortController();
-    renderHistory(byId("history-entries"), byId("history-status"), historyRequest.signal, selectedId);
+    renderHistory(byId("history-entries"), byId("history-status"), historyRequest.signal, selectedId,
+        (id, grade, pendingCount) => {
+            if (id === resultId) showSavedEvaluation(grade, pendingCount);
+        });
 }
 
 byId("open-workspace").addEventListener("click", showWorkspace);

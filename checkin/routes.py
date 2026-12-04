@@ -5,6 +5,7 @@ from flask import Blueprint, abort, current_app, jsonify, render_template, reque
 from PIL import Image, ImageOps, UnidentifiedImageError
 
 from .evaluation import Evaluation, InvalidVerdict, NoQuestions, QuestionResult, evaluate
+from .history import AlreadyEvaluated
 from .legacy import DEMO_INTRO
 from .providers import ConfigurationError, ProviderError
 
@@ -67,7 +68,29 @@ def submit_image():
     except OSError:
         current_app.logger.exception("No se pudo escribir la evaluación en el historial")
         return jsonify(error="No se pudo guardar la evaluación en el historial."), 500
-    return jsonify(id=identifier, message=evaluation.report, grade=evaluation.grade)
+    return jsonify(
+        id=identifier, message=evaluation.report, grade=evaluation.grade,
+        pending_count=evaluation.pending_count,
+    )
+
+
+@bp.patch("/api/history/<identifier>/questions/<int:number>")
+def review_question(identifier, number):
+    data = request.get_json(silent=True)
+    points = data.get("points") if isinstance(data, dict) else None
+    if type(points) not in (int, float) or points not in (0, 0.5, 1):
+        return jsonify(error="Selecciona un puntaje de 0, 0.5 o 1."), 400
+
+    try:
+        result = current_app.extensions["history"].review_question(identifier, number, points)
+    except AlreadyEvaluated:
+        return jsonify(error="Solo puedes editar preguntas que quedaron por revisar."), 409
+    except OSError:
+        current_app.logger.exception("No se pudo guardar la calificación manual")
+        return jsonify(error="No se pudo guardar la calificación manual."), 500
+    if result is None:
+        return jsonify(error="No se encontró la pregunta en el historial."), 404
+    return jsonify(result)
 
 
 @bp.get("/api/get-historial-files")
