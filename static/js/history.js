@@ -1,4 +1,4 @@
-import { gradeQuestion, loadHistory } from "./api.js";
+import { clearHistory, gradeQuestion, loadHistory, regenerateReference } from "./api.js";
 import { createSavingsPanel } from "./savings.js";
 
 const exportLink = document.getElementById("history-export");
@@ -13,7 +13,7 @@ const dateFormat = new Intl.DateTimeFormat("es-PA", {
     minute: "2-digit",
 });
 const scoreFormat = new Intl.NumberFormat("es-PA", { maximumFractionDigits: 2 });
-const pendingReviews = new Map();
+const pendingChanges = new Map();
 const verdictLabels = {
     correct: "Correcta",
     incorrect: "Incorrecta",
@@ -32,6 +32,18 @@ function element(tag, className, text) {
     if (className) node.className = className;
     if (text) node.textContent = text;
     return node;
+}
+
+function queueHistoryChange(reportId, action) {
+    // Keep grade and reference updates in order within each report.
+    const previous = pendingChanges.get(reportId) ?? Promise.resolve();
+    const change = previous.catch(() => {}).then(action);
+    pendingChanges.set(reportId, change);
+    const clear = () => {
+        if (pendingChanges.get(reportId) === change) pendingChanges.delete(reportId);
+    };
+    change.then(clear, clear);
+    return change;
 }
 
 function sourceImage(url) {
@@ -98,6 +110,64 @@ function answerField(label, text, className = "result-answer") {
     return field;
 }
 
+function updateReference(value, question) {
+    value.textContent = question.reference || "Sin referencia";
+    for (const source of question.sources ?? []) {
+        let url;
+        try {
+            url = new URL(source);
+        } catch {
+            continue;
+        }
+        if (url.protocol !== "https:" && url.protocol !== "http:") continue;
+        const link = element("a", "result-source", `Fuente · ${url.hostname}`);
+        link.href = url.href;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        value.append(link);
+    }
+}
+
+function referenceField(question, report, feedbackLabel) {
+    const field = element("div", "result-answer reference-answer");
+    const value = element("div");
+    const body = element("dd");
+    updateReference(value, question);
+    body.append(value);
+    field.append(element("dt", null, "Respuesta de referencia (IA)"), body);
+    if (report.demo) return field;
+
+    const button = element("button", "result-reference-button", "Regenerar referencia");
+    button.type = "button";
+    button.setAttribute("aria-label", `Regenerar referencia de la pregunta ${question.number}`);
+    const status = element("p", "result-review-status");
+    status.setAttribute("role", "status");
+    body.append(button, status);
+
+    button.addEventListener("click", async () => {
+        if (button.getAttribute("aria-disabled") === "true") return;
+        button.setAttribute("aria-disabled", "true");
+        status.classList.remove("is-error");
+        status.textContent = "Regenerando referencia…";
+        try {
+            const { question: updated } = await queueHistoryChange(report.id,
+                () => regenerateReference(report.id, question.number));
+            question.reference = updated.reference;
+            question.sources = updated.sources;
+            question.reference_regenerated = updated.reference_regenerated;
+            updateReference(value, question);
+            feedbackLabel.textContent = "Observación de la evaluación original";
+            status.textContent = "Referencia actualizada.";
+        } catch (error) {
+            status.classList.add("is-error");
+            status.textContent = error.message;
+        } finally {
+            button.removeAttribute("aria-disabled");
+        }
+    });
+    return field;
+}
+
 function reviewForm(question, reportId, onSaved) {
     const form = element("form", "result-review");
     const label = element("label", "result-review-label", "Calificación manual");
@@ -134,12 +204,8 @@ function reviewForm(question, reportId, onSaved) {
         status.classList.remove("is-error");
         status.textContent = "Guardando calificación…";
 
-        // Keep the score snapshots in order when several questions are reviewed in one report.
-        const previous = pendingReviews.get(reportId) ?? Promise.resolve();
-        const review = previous.catch(() => {}).then(() => gradeQuestion(reportId, question.number, points));
-        pendingReviews.set(reportId, review);
         try {
-            const result = await review;
+            const result = await queueHistoryChange(reportId, () => gradeQuestion(reportId, question.number, points));
             onSaved(result);
             select.value = String(question.manual_points);
             note.hidden = true;
@@ -150,7 +216,6 @@ function reviewForm(question, reportId, onSaved) {
             status.classList.add("is-error");
             status.textContent = error.message;
         } finally {
-            if (pendingReviews.get(reportId) === review) pendingReviews.delete(reportId);
             saving = false;
             select.disabled = false;
             button.removeAttribute("aria-disabled");
@@ -159,7 +224,7 @@ function reviewForm(question, reportId, onSaved) {
     return form;
 }
 
-function questionCard(question, expanded, reportId, onReview) {
+function questionCard(question, expanded, report, onReview) {
     const verdict = verdictFor(question);
     const card = element("details", `result-question is-${verdict}`);
     card.open = expanded;
@@ -175,33 +240,20 @@ function questionCard(question, expanded, reportId, onReview) {
 
     const content = element("div", "result-question-content");
     const answers = element("dl", "result-answers");
-    const reference = answerField("Respuesta de referencia (IA)", question.reference, "result-answer reference-answer");
-    for (const source of question.sources ?? []) {
-        let url;
-        try {
-            url = new URL(source);
-        } catch {
-            continue;
-        }
-        if (url.protocol !== "https:" && url.protocol !== "http:") continue;
-        const link = element("a", "result-source", `Fuente · ${url.hostname}`);
-        link.href = url.href;
-        link.target = "_blank";
-        link.rel = "noopener noreferrer";
-        reference.lastElementChild.append(link);
-    }
-    answers.append(answerField("Respuesta del estudiante", question.submitted), reference);
+    const feedbackLabel = element("p", "result-feedback-label", question.reference_regenerated
+        ? "Observación de la evaluación original" : question.correct === null ? "Observación de la IA" : "Por qué");
+    answers.append(answerField("Respuesta del estudiante", question.submitted), referenceField(question, report, feedbackLabel));
     content.append(answers);
     if (question.explanation) {
         const feedback = element("div", "result-feedback");
         feedback.append(
-            element("p", "result-feedback-label", question.correct === null ? "Observación de la IA" : "Por qué"),
+            feedbackLabel,
             element("p", "result-feedback-text", question.explanation),
         );
         content.append(feedback);
     }
     if (question.correct === null) {
-        content.append(reviewForm(question, reportId, result => {
+        content.append(reviewForm(question, report.id, result => {
             Object.assign(question, result.question);
             const updated = verdictFor(question);
             card.className = `result-question is-${updated}`;
@@ -232,7 +284,7 @@ function renderEntry(file, onReview) {
             onReview(file.id, grade.value, file.questions.filter(question => verdictFor(question) === "pending").length);
         };
         file.questions.forEach((question, index) => {
-            questions.append(questionCard(question, index === firstExpanded, file.id, updateGrade));
+            questions.append(questionCard(question, index === firstExpanded, file, updateGrade));
         });
         body.append(questions);
     } else {
@@ -243,17 +295,22 @@ function renderEntry(file, onReview) {
     return entry;
 }
 
-export async function renderHistory(entries, status, signal, selectedId, onReview = () => {}) {
+export async function clearSavedHistory() {
+    await Promise.allSettled(pendingChanges.values());
+    return clearHistory();
+}
+
+export async function renderHistory(entries, status, signal, selectedId, onReview = () => {}, message = "") {
     entries.replaceChildren();
     updateSavings?.([]);
     if (exportLink) exportLink.hidden = true;
     status.textContent = "Cargando resultados…";
     try {
-        await Promise.allSettled(pendingReviews.values());
+        await Promise.allSettled(pendingChanges.values());
         if (signal.aborted) return;
         const { files } = await loadHistory();
         if (signal.aborted) return;
-        status.textContent = files.length ? "" : "Todavía no hay evaluaciones.";
+        status.textContent = message || (files.length ? "" : "Todavía no hay evaluaciones.");
         const cards = files.map(file => renderEntry(file, onReview));
         entries.append(...cards);
         const structuredFiles = files.filter(file => Array.isArray(file.questions));
@@ -264,7 +321,8 @@ export async function renderHistory(entries, status, signal, selectedId, onRevie
             selected.tabIndex = -1;
             selected.focus();
         }
+        return files;
     } catch (error) {
-        if (!signal.aborted) status.textContent = error.message;
+        if (!signal.aborted) status.textContent = [message, error.message].filter(Boolean).join(" ");
     }
 }

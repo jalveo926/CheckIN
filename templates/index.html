@@ -87,9 +87,12 @@
         <section id="history" aria-labelledby="history-title" hidden>
             <div class="history-heading">
                 <h1 id="history-title">Resultados</h1>
-                <a id="history-export" class="export-button" href="{{ url_for('checkin.export_history') }}" hidden>
-                    Descargar respuestas en Excel
-                </a>
+                <div class="actions">
+                    <a id="history-export" class="export-button" href="{{ url_for('checkin.export_history') }}" hidden>
+                        Descargar respuestas en Excel
+                    </a>
+                    <button id="history-clear" class="history-clear" type="button">Limpiar historial local</button>
+                </div>
             </div>
             <p id="history-status" role="status"></p>
             <section id="time-savings" class="panel savings-panel" aria-labelledby="savings-title"

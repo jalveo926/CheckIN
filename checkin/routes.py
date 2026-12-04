@@ -4,7 +4,7 @@ from time import perf_counter
 from flask import Blueprint, abort, current_app, jsonify, render_template, request, send_file, url_for
 from PIL import Image, ImageOps, UnidentifiedImageError
 
-from .evaluation import Evaluation, InvalidVerdict, NoQuestions, QuestionResult, evaluate
+from .evaluation import Evaluation, InvalidVerdict, NoQuestions, QuestionResult, evaluate, regenerate_reference
 from .history import AlreadyEvaluated
 from .legacy import DEMO_INTRO
 from .providers import ConfigurationError, ProviderError
@@ -93,6 +93,47 @@ def review_question(identifier, number):
     return jsonify(result)
 
 
+@bp.post("/api/history/<identifier>/questions/<int:number>/reference")
+def refresh_question_reference(identifier, number):
+    if not isinstance(request.get_json(silent=True), dict):
+        return jsonify(error="La solicitud debe estar en formato JSON."), 400
+
+    services = current_app.extensions
+    history = services["history"]
+    try:
+        saved = history.question_for_reference(identifier, number)
+        if saved is None:
+            return jsonify(error="No se encontró la pregunta en el historial."), 404
+        if current_app.config["DEMO_MODE"] or saved["demo"]:
+            return jsonify(error="La regeneración está disponible en evaluaciones reales."), 409
+        reference, sources = regenerate_reference(
+            saved["question"], services["generator"], timestamp=saved["timestamp"],
+        )
+        result = history.update_reference(identifier, number, reference, sources)
+    except ConfigurationError as error:
+        return jsonify(error=str(error)), 503
+    except (InvalidVerdict, ProviderError) as error:
+        return jsonify(error=str(error)), 502
+    except OSError:
+        current_app.logger.exception("No se pudo actualizar la referencia guardada")
+        return jsonify(error="No se pudo actualizar la referencia en el historial."), 500
+    if result is None:
+        return jsonify(error="El informe ya no está en el historial."), 404
+    return jsonify(result)
+
+
+@bp.delete("/api/history")
+def clear_history():
+    try:
+        deleted, failed = current_app.extensions["history"].clear()
+    except OSError:
+        current_app.logger.exception("No se pudo acceder al directorio del historial")
+        return jsonify(error="No se pudo limpiar el historial local."), 500
+    if failed:
+        return jsonify(deleted=deleted, error="Algunos archivos quedaron en el historial local. Vuelve a intentarlo."), 500
+    return jsonify(deleted=deleted)
+
+
 @bp.get("/api/get-historial-files")
 @bp.get("/api/get-historial-and-image-files")
 def list_history():
@@ -126,4 +167,7 @@ def history_image(identifier):
     image = current_app.extensions["history"].image(identifier)
     if image is None:
         abort(404)
-    return send_file(image, mimetype="image/jpeg")
+    try:
+        return send_file(image, mimetype="image/jpeg")
+    except FileNotFoundError:
+        abort(404)

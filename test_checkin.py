@@ -11,6 +11,7 @@ from PIL import Image
 from requests import Response, Timeout
 
 from checkin import create_app
+from checkin.evaluation import Evaluation, QuestionResult
 
 
 def upload():
@@ -231,6 +232,97 @@ class CheckINTest(TestCase):
         self.assertEqual(result.status_code, 200)
         self.assertEqual(result.json["grade"]["value"], 1)
         self.assertEqual(path.stat().st_mtime_ns, before)
+
+    def test_regenerating_one_saved_reference_preserves_the_manual_grade(self):
+        app = self.app()
+        history = app.extensions["history"]
+        identifier = history.save(b"imagen guardada", Evaluation((
+            QuestionResult(1, "¿Cuál es el país más poblado?", "Respuesta privada", "Pendiente de verificación.",
+                           None, "La referencia original quedó por revisar."),
+            QuestionResult(2, "¿Quién pintó la Mona Lisa?", "Leonardo", "Leonardo da Vinci", True, "Correcta."),
+        )), demo=False, processing_seconds=12)
+        client = app.test_client()
+        endpoint = f"/api/history/{identifier}/questions/1"
+        manual = client.patch(endpoint, json={"points": 0.5})
+        self.assertEqual(manual.status_code, 200)
+        before = next(history.entries())
+
+        source = "https://www.un.org/development/desa/pd/content/policy-brief153"
+        generator = Mock(side_effect=[
+            {"reference": "India", "lookup": "país más poblado según la ONU", "source_urls": []},
+            {"reference": "India", "lookup": "", "source_urls": [source, "https://example.com/otra"]},
+        ])
+        generator.search.return_value = "1. India encabeza la estimación de población total.", (source,)
+        app.extensions["generator"] = generator
+        app.extensions["ocr"] = Mock()
+
+        result = client.post(f"{endpoint}/reference", json={})
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(result.json["question"], {
+            **before["questions"][0], "reference": "India", "sources": [source], "reference_regenerated": True,
+        })
+        app.extensions["ocr"].extract.assert_not_called()
+        self.assertEqual(generator.call_count, 2)
+        request_data = json.loads(generator.call_args_list[0].args[1])
+        self.assertEqual(request_data, {
+            "pregunta": "¿Cuál es el país más poblado?", "fecha_de_evaluación": before["timestamp"][:10],
+        })
+        self.assertNotIn("Respuesta privada", generator.search.call_args.args[0])
+
+        after = next(history.entries())
+        for key in ("grade", "timestamp", "processing_seconds"):
+            self.assertEqual(after[key], before[key])
+        self.assertEqual(after["questions"][1], before["questions"][1])
+        self.assertIn("Parcial (0.5 puntos, revisión manual)", after["text"])
+        self.assertEqual(history.image(identifier).read_bytes(), b"imagen guardada")
+
+    def test_regenerating_a_legacy_reference_preserves_original_report_and_scale(self):
+        original = (
+            "2023-08-08 08:00:00\nPregunta 1: ¿Quién escribió El principito?\n"
+            "Respuesta extraída 1: Un autor francés.\n"
+            "Respuesta generada por la IA: Pendiente de verificación.\n\n"
+            "Incorrecta. Faltó el nombre.\n\nCalificación: 7.5 / 10\n"
+        )
+        path = self.history / "historial_22.txt"
+        path.write_text(original, encoding="utf-8")
+        app = self.app()
+        app.extensions["generator"] = Mock(return_value={
+            "reference": "Antoine de Saint-Exupéry", "lookup": "", "source_urls": [],
+        })
+        client = app.test_client()
+        endpoint = "/api/history/22/questions/1/reference"
+        self.assertEqual(client.post(endpoint, json={}).status_code, 200)
+        self.assertEqual(path.read_text(encoding="utf-8"), original)
+        entries = client.get("/api/get-historial-files").json["files"]
+        self.assertEqual(len(entries), 1)
+        self.assertEqual(entries[0]["grade"], {"value": 7.5, "maximum": 10})
+        self.assertEqual(entries[0]["questions"][0]["reference"], "Antoine de Saint-Exupéry")
+        self.assertIn("Calificación: 7.50 / 10", entries[0]["text"])
+        self.assertFalse(entries[0]["questions"][0]["correct"])
+        app.extensions["generator"].search.assert_not_called()
+
+        app.extensions["generator"].return_value = {"reference": "Pendiente de verificación.", "lookup": "", "source_urls": []}
+        self.assertEqual(client.post(endpoint, json={}).status_code, 502)
+        self.assertEqual(client.get("/api/get-historial-files").json["files"], entries)
+
+    def test_clearing_local_history_removes_app_reports_and_images_only(self):
+        for filename in ("historial_17.txt", "historial_17.json", "imageresult17.jpeg", "imageresult20.jpg"):
+            (self.history / filename).write_bytes(b"archivo de prueba")
+        unrelated = self.history / "historial_notas.txt"
+        unrelated.write_text("Notas locales", encoding="utf-8")
+        folder = self.history / "historial_23.json"
+        folder.mkdir()
+        (folder / "nota.txt").write_text("Contenido ajeno al historial", encoding="utf-8")
+
+        client = self.app().test_client()
+        result = client.delete("/api/history")
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(result.json["deleted"], 4)
+        self.assertEqual(set(self.history.iterdir()), {unrelated, folder})
+        self.assertEqual((folder / "nota.txt").read_text(encoding="utf-8"), "Contenido ajeno al historial")
+        self.assertEqual(client.get("/api/get-historial-files").json["files"], [])
+        self.assertEqual(client.get("/api/history/images/17").status_code, 404)
+        self.assertEqual(client.delete("/api/history").json["deleted"], 0)
 
     def test_missing_verdict_does_not_save_an_incomplete_grade(self):
         app = self.app()

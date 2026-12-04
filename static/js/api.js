@@ -17,10 +17,22 @@ export function loadHistory() {
     return requestJSON("/api/get-historial-and-image-files");
 }
 
+export function clearHistory() {
+    return requestJSON("/api/history", { method: "DELETE" });
+}
+
 export function gradeQuestion(reportId, number, points) {
     return requestJSON(`/api/history/${encodeURIComponent(reportId)}/questions/${number}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ points }),
+    });
+}
+
+export function regenerateReference(reportId, number) {
+    return requestJSON(`/api/history/${encodeURIComponent(reportId)}/questions/${number}/reference`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
     });
 }
