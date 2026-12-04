@@ -60,7 +60,27 @@
                         <button id="verify" class="primary" type="button" disabled>Verificar</button>
                     </div>
                     <p id="status" role="status"></p>
-                    <button id="view-result" type="button" hidden>Ver esta evaluación</button>
+                    <section id="evaluation-card" class="evaluation-card" aria-labelledby="evaluation-title" hidden>
+                        <div class="evaluation-heading">
+                            <span class="evaluation-icon" aria-hidden="true"></span>
+                            <div class="evaluation-copy" role="status">
+                                <h3 id="evaluation-title"></h3>
+                                <p id="evaluation-message" hidden></p>
+                            </div>
+                            <div id="evaluation-score" class="result-score" hidden>
+                                <span class="result-score-label">Calificación</span>
+                                <span class="result-score-value"><strong id="evaluation-grade"></strong><span>/ 5</span></span>
+                            </div>
+                        </div>
+                        <div id="evaluation-progress" class="evaluation-progress" role="progressbar"
+                             aria-label="Progreso estimado de la evaluación" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden>
+                            <span class="evaluation-progress-track"><span id="evaluation-progress-fill"></span></span>
+                            <span id="evaluation-progress-value" class="evaluation-progress-value" aria-hidden="true"></span>
+                        </div>
+                        <button id="view-result" class="evaluation-result" type="button" hidden>
+                            Ver esta evaluación <span aria-hidden="true">→</span>
+                        </button>
+                    </section>
                 </section>
             </div>
         </section>

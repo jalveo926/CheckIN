@@ -15,6 +15,14 @@ const verify = byId("verify");
 const previous = byId("previous");
 const next = byId("next");
 const status = byId("status");
+const evaluationCard = byId("evaluation-card");
+const evaluationTitle = byId("evaluation-title");
+const evaluationMessage = byId("evaluation-message");
+const evaluationProgress = byId("evaluation-progress");
+const progressFill = byId("evaluation-progress-fill");
+const progressValue = byId("evaluation-progress-value");
+const evaluationScore = byId("evaluation-score");
+const evaluationGrade = byId("evaluation-grade");
 const viewResult = byId("view-result");
 
 let selectedFiles = [];
@@ -29,10 +37,28 @@ let mode = "digital";
 let unsavedCapture = false;
 let busy = false;
 
+function showEvaluation(state, title, message = "") {
+    evaluationCard.dataset.state = state;
+    evaluationCard.hidden = false;
+    evaluationTitle.textContent = title;
+    evaluationMessage.textContent = message;
+    evaluationMessage.hidden = !message;
+    evaluationProgress.hidden = state === "error";
+    evaluationScore.hidden = true;
+    viewResult.hidden = state !== "success";
+}
+
+function setEvaluationProgress(value) {
+    evaluationProgress.setAttribute("aria-valuenow", String(value));
+    progressFill.style.width = `${value}%`;
+    progressValue.textContent = `${value} %`;
+}
+
 function showImage(nextImage) {
     if (previewURL) URL.revokeObjectURL(previewURL);
     image = nextImage;
     resultId = null;
+    evaluationCard.hidden = true;
     previewURL = image ? URL.createObjectURL(image) : null;
     if (previewURL) preview.src = previewURL;
     else preview.removeAttribute("src");
@@ -52,7 +78,6 @@ function showFile() {
     previous.disabled = fileIndex === 0;
     next.disabled = fileIndex >= selectedFiles.length - 1;
     status.textContent = "";
-    viewResult.hidden = true;
 }
 
 function closeCamera() {
@@ -81,7 +106,7 @@ async function switchMode(nextMode) {
     }
 
     showImage(null);
-    previous.hidden = next.hidden = viewResult.hidden = true;
+    previous.hidden = next.hidden = true;
     status.textContent = "Iniciando la cámara…";
     const request = cameraRequest;
     try {
@@ -131,7 +156,6 @@ capture.addEventListener("click", async () => {
         unsavedCapture = true;
         showImage(frame);
         status.textContent = "";
-        viewResult.hidden = true;
     } catch (error) {
         if (request === cameraRequest) status.textContent = error.message;
     }
@@ -143,19 +167,33 @@ verify.addEventListener("click", async () => {
     const controls = [verify, digital, physical, files, capture, previous, next, byId("open-history")];
     const previousStates = controls.map(control => control.disabled);
     controls.forEach(control => { control.disabled = true; });
-    status.textContent = "Evaluando la imagen…";
-    viewResult.hidden = true;
+    status.textContent = "";
+    resultId = null;
+    setEvaluationProgress(8);
+    showEvaluation("loading", "Evaluando la imagen", "Extrayendo las respuestas y preparando la calificación.");
+    const started = performance.now();
+    const progressTimer = setInterval(() => {
+        const elapsed = performance.now() - started;
+        // Slow down as the estimate approaches its ceiling while the server is still working.
+        setEvaluationProgress(Math.round(94 - 86 * Math.exp(-elapsed / 8500)));
+    }, 280);
     try {
         const { id, grade } = await submitImage(image);
+        const remaining = 450 - (performance.now() - started);
+        if (remaining > 0) await new Promise(resolve => setTimeout(resolve, remaining));
         resultId = id;
         unsavedCapture = false;
-        status.textContent = grade === null
-            ? "Evaluación guardada. Hay preguntas por revisar antes de calcular la nota."
-            : `Evaluación guardada. Calificación: ${grade.toFixed(2)} / 5.`;
-        viewResult.hidden = false;
+        showEvaluation("success", "Evaluación guardada",
+            grade === null ? "Hay preguntas por revisar antes de calcular la nota." : "");
+        if (grade !== null) {
+            evaluationGrade.textContent = grade.toFixed(2);
+            evaluationScore.hidden = false;
+        }
+        setEvaluationProgress(100);
     } catch (error) {
-        status.textContent = `No se pudo confirmar la evaluación de esta imagen. ${error.message}`;
+        showEvaluation("error", "No se pudo completar la evaluación", error.message);
     } finally {
+        clearInterval(progressTimer);
         busy = false;
         controls.forEach((control, index) => { control.disabled = previousStates[index]; });
     }

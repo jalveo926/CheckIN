@@ -101,6 +101,144 @@ button:disabled { opacity: .55; cursor: default; }
 .preview-actions { margin-top: 1rem; }
 #verify { margin-left: auto; }
 #status:empty { display: none; }
+
+.evaluation-card {
+    --evaluation-color: var(--accent);
+    --evaluation-tint: #1d352f;
+    --evaluation-icon-bg: #25443a;
+    --evaluation-fill: #48bfa9;
+    --evaluation-error: #ffb9b0;
+    --evaluation-error-tint: #38272d;
+    --evaluation-error-icon: #4b3036;
+    display: grid;
+    gap: .9rem;
+    margin-top: 1rem;
+    padding: clamp(.85rem, 3vw, 1.15rem);
+    border: 1px solid var(--border);
+    border-inline-start: 3px solid var(--evaluation-color);
+    border-radius: .75rem;
+    background: linear-gradient(115deg, var(--evaluation-tint), var(--inset) 87%);
+}
+
+:root[data-modo="light"] .evaluation-card {
+    --evaluation-tint: #e0f4ea;
+    --evaluation-icon-bg: #caeadd;
+    --evaluation-fill: #329779;
+    --evaluation-error: #852b25;
+    --evaluation-error-tint: #fae9e6;
+    --evaluation-error-icon: #f5d7d2;
+}
+
+.evaluation-card[data-state="error"] {
+    --evaluation-color: var(--evaluation-error);
+    --evaluation-tint: var(--evaluation-error-tint);
+    --evaluation-icon-bg: var(--evaluation-error-icon);
+}
+
+.evaluation-heading {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: .75rem;
+}
+
+.evaluation-icon {
+    display: grid;
+    place-items: center;
+    width: 2.65rem;
+    height: 2.65rem;
+    border-radius: .7rem;
+    background: var(--evaluation-icon-bg);
+    color: var(--evaluation-color);
+}
+
+.evaluation-icon::before { content: ""; }
+.evaluation-card[data-state="loading"] .evaluation-icon::before {
+    width: 1.05rem;
+    height: 1.05rem;
+    border: 2px solid currentColor;
+    border-inline-end-color: transparent;
+    border-radius: 50%;
+    animation: evaluation-spin .9s linear infinite;
+}
+
+.evaluation-card[data-state="success"] .evaluation-icon::before {
+    width: .5rem;
+    height: .95rem;
+    border: solid currentColor;
+    border-width: 0 2px 2px 0;
+    transform: translateY(-.12rem) rotate(45deg);
+}
+
+.evaluation-card[data-state="error"] .evaluation-icon::before {
+    content: "!";
+    font-size: 1.3rem;
+    font-weight: 750;
+}
+
+@keyframes evaluation-spin { to { transform: rotate(360deg); } }
+
+.evaluation-copy h3 { margin: 0; font-size: 1.03rem; line-height: 1.3; }
+.evaluation-copy p { margin: .23rem 0 0; color: var(--muted); font-size: .88rem; overflow-wrap: anywhere; }
+.evaluation-card .result-score { min-width: 5.8rem; padding: .4rem .75rem; }
+.evaluation-card .result-score-value strong { font-size: clamp(1.4rem, 4vw, 1.9rem); }
+
+.evaluation-progress {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 3.75rem;
+    align-items: center;
+    gap: .65rem;
+}
+
+.evaluation-progress-track {
+    height: .55rem;
+    border-radius: 1rem;
+    background: var(--surface);
+    box-shadow: inset 0 0 0 1px var(--border);
+    overflow: hidden;
+}
+
+#evaluation-progress-fill {
+    display: block;
+    width: 0;
+    height: 100%;
+    border-radius: inherit;
+    background: linear-gradient(90deg, var(--evaluation-fill), var(--evaluation-color));
+    transition: width .4s ease-out;
+}
+
+.evaluation-progress[aria-valuenow="8"] #evaluation-progress-fill { transition: none; }
+.evaluation-progress-value {
+    color: var(--evaluation-color);
+    text-align: end;
+    font-size: .84rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+.evaluation-result {
+    justify-self: start;
+    display: inline-flex;
+    align-items: center;
+    gap: .5rem;
+    background: var(--evaluation-icon-bg);
+    border-color: var(--evaluation-color);
+    color: var(--evaluation-color);
+    font-size: .89rem;
+}
+
+.evaluation-result:hover { background: var(--accent); color: var(--on-accent); }
+
+@media (max-width: 30rem) {
+    .evaluation-heading { grid-template-columns: auto minmax(0, 1fr); }
+    .evaluation-card .result-score { grid-column: 2; justify-self: start; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .evaluation-card[data-state="loading"] .evaluation-icon::before { animation: none; }
+    #evaluation-progress-fill { transition: none; }
+}
+
 #history-status:empty { display: none; }
 .history-heading {
     display: flex;
