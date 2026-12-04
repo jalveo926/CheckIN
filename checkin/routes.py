@@ -53,14 +53,21 @@ def submit_image():
             started = perf_counter()
             evaluation = evaluate(services["ocr"].extract(image), services["generator"])
             processing_seconds = perf_counter() - started
-        services["history"].save(image, evaluation, demo=demo, processing_seconds=processing_seconds)
     except NoQuestions as error:
         return jsonify(error=str(error)), 422
     except ConfigurationError as error:
         return jsonify(error=str(error)), 503
     except (InvalidVerdict, ProviderError) as error:
         return jsonify(error=str(error)), 502
-    return jsonify(message=evaluation.report, grade=evaluation.grade)
+
+    try:
+        identifier = services["history"].save(
+            image, evaluation, demo=demo, processing_seconds=processing_seconds,
+        )
+    except OSError:
+        current_app.logger.exception("No se pudo escribir la evaluación en el historial")
+        return jsonify(error="No se pudo guardar la evaluación en el historial."), 500
+    return jsonify(id=identifier, message=evaluation.report, grade=evaluation.grade)
 
 
 @bp.get("/api/get-historial-files")

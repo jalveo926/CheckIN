@@ -109,6 +109,8 @@ def build_workbook(entries):
                 question["reference"],
                 question["explanation"],
             )
+            if question.get("sources"):
+                reference = "\n".join([reference, *question["sources"]])
             preserve_original = preserve_original or any(
                 len(value) > EXCEL_CELL_LIMIT
                 for value in (question_text, submitted, reference, explanation)
@@ -118,7 +120,7 @@ def build_workbook(entries):
                 question_text,
                 submitted,
                 reference,
-                "Correcta" if question["correct"] else "Incorrecta",
+                {True: "Correcta", False: "Incorrecta", None: "Por revisar"}[question["correct"]],
                 explanation,
                 timestamp,
                 str(entry["id"]),

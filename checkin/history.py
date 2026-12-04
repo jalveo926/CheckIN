@@ -21,11 +21,12 @@ class History:
         image_path = self.directory / f"imageresult{identifier}.jpg"
         report_path = self.directory / f"historial_{identifier}.json"
         timestamp = datetime.now().isoformat(timespec="seconds")
+        grade = evaluation.grade
         report = {
             "text": f"{timestamp.replace('T', ' ')}\n{evaluation.report}\n",
             "timestamp": timestamp,
             "intro": evaluation.intro,
-            "grade": {"value": evaluation.grade, "maximum": 5},
+            "grade": {"value": grade, "maximum": 5} if grade is not None else None,
             "questions": [asdict(question) for question in evaluation.questions],
             "demo": demo,
             "processing_seconds": processing_seconds,
@@ -43,6 +44,7 @@ class History:
         finally:
             if temporary:
                 temporary.unlink(missing_ok=True)
+        return identifier
 
     def entries(self):
         reports = {

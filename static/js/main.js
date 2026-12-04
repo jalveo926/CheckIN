@@ -24,6 +24,7 @@ let previewURL;
 let stream;
 let cameraRequest = 0;
 let historyRequest;
+let resultId;
 let mode = "digital";
 let unsavedCapture = false;
 let busy = false;
@@ -31,6 +32,7 @@ let busy = false;
 function showImage(nextImage) {
     if (previewURL) URL.revokeObjectURL(previewURL);
     image = nextImage;
+    resultId = null;
     previewURL = image ? URL.createObjectURL(image) : null;
     if (previewURL) preview.src = previewURL;
     else preview.removeAttribute("src");
@@ -144,12 +146,15 @@ verify.addEventListener("click", async () => {
     status.textContent = "Evaluando la imagen…";
     viewResult.hidden = true;
     try {
-        const { grade } = await submitImage(image);
+        const { id, grade } = await submitImage(image);
+        resultId = id;
         unsavedCapture = false;
-        status.textContent = `Evaluación guardada. Calificación: ${grade.toFixed(2)} / 5.`;
+        status.textContent = grade === null
+            ? "Evaluación guardada. Hay preguntas por revisar antes de calcular la nota."
+            : `Evaluación guardada. Calificación: ${grade.toFixed(2)} / 5.`;
         viewResult.hidden = false;
     } catch (error) {
-        status.textContent = error.message;
+        status.textContent = `No se pudo confirmar la evaluación de esta imagen. ${error.message}`;
     } finally {
         busy = false;
         controls.forEach((control, index) => { control.disabled = previousStates[index]; });
@@ -164,7 +169,7 @@ function showWorkspace() {
     byId("open-history").removeAttribute("aria-current");
 }
 
-function showHistory() {
+function showHistory(selectedId = null) {
     if (busy) return;
     if (unsavedCapture && !window.confirm("¿Descartar la captura sin evaluar?")) return;
     if (mode === "physical") {
@@ -177,12 +182,12 @@ function showHistory() {
     byId("open-workspace").removeAttribute("aria-current");
     historyRequest?.abort();
     historyRequest = new AbortController();
-    renderHistory(byId("history-entries"), byId("history-status"), historyRequest.signal);
+    renderHistory(byId("history-entries"), byId("history-status"), historyRequest.signal, selectedId);
 }
 
 byId("open-workspace").addEventListener("click", showWorkspace);
-byId("open-history").addEventListener("click", showHistory);
-viewResult.addEventListener("click", showHistory);
+byId("open-history").addEventListener("click", () => showHistory());
+viewResult.addEventListener("click", () => showHistory(resultId));
 window.addEventListener("pagehide", closeCamera);
 
 const theme = byId("theme");

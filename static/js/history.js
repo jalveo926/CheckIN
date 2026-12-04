@@ -49,10 +49,12 @@ function resultHeader(report) {
         info.append(time);
     }
     const total = report.questions.length;
-    const correct = report.questions.filter(question => question.correct).length;
-    const incorrect = total - correct;
+    const correct = report.questions.filter(question => question.correct === true).length;
+    const incorrect = report.questions.filter(question => question.correct === false).length;
+    const pending = total - correct - incorrect;
+    const title = total === 1 ? "1 pregunta" : `${total} preguntas`;
     info.append(element("h2", "result-title",
-        total === 1 ? "1 pregunta evaluada" : `${total} preguntas evaluadas`));
+        `${title} ${pending ? "en el cuestionario" : total === 1 ? "evaluada" : "evaluadas"}`));
     if (report.intro) info.append(element("p", "result-intro", report.intro));
     const counts = element("div", "result-counts");
     counts.append(
@@ -60,6 +62,7 @@ function resultHeader(report) {
         element("span", "result-badge is-incorrect",
             `${incorrect} ${incorrect === 1 ? "incorrecta" : "incorrectas"}`),
     );
+    if (pending) counts.append(element("span", "result-badge is-pending", `${pending} por revisar`));
     info.append(counts);
     header.append(info);
     if (report.grade) {
@@ -82,7 +85,9 @@ function answerField(label, text, className = "result-answer") {
 }
 
 function questionCard(question, expanded) {
-    const card = element("details", `result-question ${question.correct ? "is-correct" : "is-incorrect"}`);
+    const verdict = question.correct === null ? "Por revisar" : question.correct ? "Correcta" : "Incorrecta";
+    const state = question.correct === null ? "is-pending" : question.correct ? "is-correct" : "is-incorrect";
+    const card = element("details", `result-question ${state}`);
     card.open = expanded;
     const summary = element("summary", "result-question-summary");
     const heading = element("span", "result-question-heading");
@@ -90,17 +95,29 @@ function questionCard(question, expanded) {
         element("span", "result-question-number", `Pregunta ${question.number}`),
         element("span", "result-question-text", question.question),
     );
-    const badge = element("span", "result-badge result-verdict", question.correct ? "Correcta" : "Incorrecta");
+    const badge = element("span", "result-badge result-verdict", verdict);
     const arrow = element("span", "result-chevron");
     arrow.setAttribute("aria-hidden", "true");
     summary.append(heading, badge, arrow);
 
     const content = element("div", "result-question-content");
     const answers = element("dl", "result-answers");
-    answers.append(
-        answerField("Respuesta del estudiante", question.submitted),
-        answerField("Respuesta de referencia (IA)", question.reference, "result-answer reference-answer"),
-    );
+    const reference = answerField("Respuesta de referencia (IA)", question.reference, "result-answer reference-answer");
+    for (const source of question.sources ?? []) {
+        let url;
+        try {
+            url = new URL(source);
+        } catch {
+            continue;
+        }
+        if (url.protocol !== "https:" && url.protocol !== "http:") continue;
+        const link = element("a", "result-source", `Fuente · ${url.hostname}`);
+        link.href = url.href;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        reference.lastElementChild.append(link);
+    }
+    answers.append(answerField("Respuesta del estudiante", question.submitted), reference);
     content.append(answers);
     if (question.explanation) {
         const feedback = element("div", "result-feedback");
@@ -135,7 +152,7 @@ function renderEntry(file) {
     return entry;
 }
 
-export async function renderHistory(entries, status, signal) {
+export async function renderHistory(entries, status, signal, selectedId) {
     entries.replaceChildren();
     updateSavings?.([]);
     if (exportLink) exportLink.hidden = true;
@@ -144,10 +161,16 @@ export async function renderHistory(entries, status, signal) {
         const { files } = await loadHistory();
         if (signal.aborted) return;
         status.textContent = files.length ? "" : "Todavía no hay evaluaciones.";
-        entries.append(...files.map(renderEntry));
+        const cards = files.map(renderEntry);
+        entries.append(...cards);
         const structuredFiles = files.filter(file => Array.isArray(file.questions));
         updateSavings?.(structuredFiles);
         if (exportLink) exportLink.hidden = structuredFiles.length === 0;
+        const selected = cards[files.findIndex(file => file.id === selectedId)];
+        if (selected) {
+            selected.tabIndex = -1;
+            selected.focus();
+        }
     } catch (error) {
         if (!signal.aborted) status.textContent = error.message;
     }

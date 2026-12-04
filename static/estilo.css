@@ -225,6 +225,10 @@ button:disabled { opacity: .55; cursor: default; }
 }
 
 .result-question.is-correct { --status-text: var(--correct-text); --status-bg: var(--correct-bg); }
+.result-question.is-pending, .result-badge.is-pending {
+    --status-text: var(--muted);
+    --status-bg: var(--surface);
+}
 .result-verdict { --status-text: inherit; --status-bg: inherit; }
 
 .result-badge::before {
@@ -331,6 +335,7 @@ button:disabled { opacity: .55; cursor: default; }
 .result-answer dt { color: var(--muted); font-size: .78rem; font-weight: 700; }
 .result-answer dd, .result-feedback-text, .result-raw { white-space: pre-wrap; overflow-wrap: anywhere; }
 .result-answer dd { margin: .28rem 0 0; }
+.result-source { display: block; width: fit-content; margin-top: .35rem; color: var(--accent); }
 .reference-answer dt { color: var(--accent); }
 
 .result-feedback {

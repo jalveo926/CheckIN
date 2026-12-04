@@ -58,7 +58,7 @@ export function createSavingsPanel(panel) {
 
         const eligible = files.filter(file => file.questions.length > 0 && (demo
             ? file.demo
-            : !file.demo && Number.isFinite(file.processing_seconds) && file.processing_seconds >= 0));
+            : !file.demo && file.grade && Number.isFinite(file.processing_seconds) && file.processing_seconds >= 0));
         questionCount = eligible.reduce((total, file) => total + file.questions.length, 0);
         calculator.hidden = questionCount === 0;
         if (calculator.hidden) {
